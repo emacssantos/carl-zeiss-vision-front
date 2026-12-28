@@ -15,6 +15,9 @@
     </a>
     @if (auth.isAuthenticated()) {
       <div class="header-actions">
+        <a routerLink="/inventory" class="action-btn">Inventory</a>
+        <a routerLink="/products/new" class="action-btn">Add product</a>
+        <a routerLink="/product-types" class="action-btn">Product types</a>
         <span class="header-note">Signed in</span>
         <button class="sign-out" type="button" (click)="signOut()">Sign out</button>
       </div>

@@ -1,0 +1,29 @@
+<div class="page" aria-labelledby="types-title">
+  <header class="page-header">
+    <h1 id="types-title">Product types</h1>
+    <p>Reference data for the product catalog.</p>
+  </header>
+
+  @if (loading()) {
+    <p class="loading-indicator">Loading product types…</p>
+  }
+
+  @if (errorMessage()) {
+    <p class="form-message" role="alert">{{ errorMessage() }}</p>
+  }
+
+  @if (!loading() && types().length > 0) {
+    <div class="types-grid">
+      @for (type of types(); track type.id) {
+        <div class="type-item">
+          <span>{{ type.name }}</span>
+          @if (type.description) {
+            <span class="type-description">{{ type.description }}</span>
+          }
+        </div>
+      }
+    </div>
+  } @else if (!loading() && types().length === 0 && !errorMessage()) {
+    <p>No product types found.</p>
+  }
+</div>

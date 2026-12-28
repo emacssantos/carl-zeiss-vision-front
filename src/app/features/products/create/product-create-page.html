@@ -1,0 +1,62 @@
+<div class="form-page" aria-labelledby="create-title">
+  <header class="form-header">
+    <h1 id="create-title">Add product</h1>
+    <p>Introduce a new product into the ZEISS Vision catalog.</p>
+  </header>
+
+  <form class="dialog-form" (ngSubmit)="onSubmit()">
+    <app-input
+      label="Name"
+      name="name"
+      [(ngModel)]="name"
+      [isRequired]="true"
+      placeholder="Product name…"
+    ></app-input>
+
+    <app-input
+      label="Description"
+      name="description"
+      [(ngModel)]="description"
+      placeholder="Short description…"
+    ></app-input>
+
+    <app-input
+      type="number"
+      label="Price"
+      name="price"
+      [(ngModel)]="price"
+      placeholder="0.00"
+      [isRequired]="true"
+      hint="Decimal number with up to two decimal places."
+    ></app-input>
+
+    <app-select
+      label="Product type"
+      name="typeId"
+      [(ngModel)]="typeId"
+      [options]="productTypeOptions()"
+      [isRequired]="true"
+      placeholder="Select a type…"
+    ></app-select>
+
+    <app-input
+      type="number"
+      label="Initial stock"
+      name="initialStock"
+      [(ngModel)]="initialStock"
+      placeholder="0"
+      hint="Quantity on hand when the product is first created."
+    ></app-input>
+
+    <div class="dialog-actions">
+      <app-button variant="outline" type="button" (click)="cancel()">Cancel</app-button>
+      <app-button variant="primary" type="submit" [loading]="saving()">
+        Add product
+      </app-button>
+    </div>
+  </form>
+
+  @if (errorMessage()) {
+    <p class="form-message" role="alert">{{ errorMessage() }}</p>
+  }
+</div>
