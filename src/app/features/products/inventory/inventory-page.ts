@@ -31,6 +31,11 @@ interface StockAdjustment {
   type: 'add' | 'decrement';
 };
 
+/**
+ * Main inventory screen. Derives table data, stock totals, and dialog state
+ * from ApiService signals. Supports list, search by name, stock-range filter,
+ * inline add/edit product form, delete confirmation, and stock adjustments.
+ */
 @Component({
   selector: 'app-inventory-page',
   imports: [FormsModule, AppButtonComponent, AppInputComponent, AppSelectComponent, AppGridComponent],

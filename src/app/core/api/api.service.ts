@@ -14,6 +14,18 @@ interface ProblemDetails {
   extensions?: { code?: number | string; errorCode?: string; [key: string]: unknown };
 }
 
+/** Signal-based data layer for all API endpoints.
+ *
+ * Every method returns `void` and updates public signals
+ * (`productsData`, `productData`, `productTypesData`, `loginData`,
+ * `mutationError`/`mutationLoading`/`mutationSuccess`). Error handling
+ * centralizes RFC 7807 problem+json parsing and 401 → token clear + login
+ * redirect via `maybeHandleUnauthorized`.
+ *
+ * HttpClient subscriptions are fired ad‑hoc (no RxJS operators live in the
+ * service). Callers (components/pages) may subscribe if they need async
+ * behaviour, but the service itself is pull‑based via signals.
+ */
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private readonly http = inject(HttpClient);
@@ -44,7 +56,20 @@ export class ApiService {
   readonly loginError = signal<ApiError | undefined>(undefined);
   readonly loginLoading = signal(false);
 
-  /* ---------- Mutation state ---------- */
+  /* ---------- Mutation state ----------
+   *
+   * `mutationLoading` tracks when any write (create/update/delete/stock) is in
+   * flight. `mutationSuccess` is set true for one update cycle after a
+   * successful mutation, allowing UI to show a transient "saved" badge.
+   * `mutationError` holds the last RFC 7807 problem+json parsed error; it is
+   * also checked by `maybeHandleUnauthorized` to redirect on 401 during writes.
+   *
+   * All mutation methods (`createProduct`, `updateProduct`, `deleteProduct`,
+   * `decrementStock`, `addToStock`) follow the pattern:
+   *   1. `startMutation()` — set loading, clear error
+   *   2. `http.*` — fire the request
+   *   3. `finishMutation()` on success, `failMutation()` on error
+   */
   readonly mutationError = signal<ApiError | undefined>(undefined);
   readonly mutationLoading = signal(false);
   readonly mutationSuccess = signal(false);

@@ -8,6 +8,11 @@ export interface LoginResult {
   role: string;
 }
 
+/**
+ * Holds the signed-in session. The JWT is mirrored in memory (signal) and
+ * localStorage under `carl-zeiss-vision.token` so it survives page reloads.
+ * Guards, the auth interceptor, and the login page read/write this service.
+ */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly tokenKey = 'carl-zeiss-vision.token';

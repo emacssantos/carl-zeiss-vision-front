@@ -1,3 +1,4 @@
+/** Core product-domain data transfer objects, matching the API contract. */
 export interface ProductListResponse {
   products: ProductListItemResponse[];
   productTypesLookup: Record<number, ProductTypeResponse>;
