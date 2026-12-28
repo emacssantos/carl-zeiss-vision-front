@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ApiService } from '../../core/api/api.service';
@@ -21,33 +21,32 @@ export class LoginPage {
 
   protected username = '';
   protected password = '';
-  protected readonly submitting = signal(false);
-  protected readonly errorMessage = signal('');
+  protected readonly validationError = signal('');
+
+  protected readonly submitting = computed(() => this.api.loginLoading());
+  protected readonly errorMessage = computed(() => {
+    if (this.validationError()) return this.validationError()!;
+    const err = this.api.loginError();
+    if (!err) return '';
+    return err.status === 401
+      ? 'The username or password is incorrect. Please try again.'
+      : err.message || 'Sign-in failed. Please try again.';
+  });
+
+  constructor() {
+    effect(() => {
+      if (this.api.loginData()) {
+        void this.router.navigate(['/inventory']);
+      }
+    });
+  }
 
   protected onSubmit(): void {
     if (!this.username.trim() || !this.password) {
-      this.errorMessage.set('Enter your username and password to continue.');
+      this.validationError.set('Enter your username and password to continue.');
       return;
     }
-
-    this.submitting.set(true);
-    this.errorMessage.set('');
-
-    this.api.login(this.username.trim(), this.password).subscribe({
-      next: () => {
-        this.submitting.set(false);
-        void this.router.navigate(['/inventory']);
-      },
-      error: error => {
-        this.submitting.set(false);
-        const status = (error as { status?: number })?.status;
-        const message = (error as { message?: string })?.message;
-        this.errorMessage.set(
-          status === 401
-            ? 'The username or password is incorrect. Please try again.'
-            : message || 'Sign-in failed. Please try again.',
-        );
-      },
-    });
+    this.validationError.set('');
+    this.api.login(this.username.trim(), this.password);
   }
 }

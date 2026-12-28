@@ -1,7 +1,6 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { environment } from '../environments';
-import { catchError, tap, Observable, throwError } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { ApiError } from './api-error.model';
 import { ProductListResponse, ProductResponse, CreateProductRequest, UpdateProductRequest, LoginResponse, ProductTypeResponse, ProductListQueryParams } from '../models/product.models';
@@ -23,86 +22,153 @@ export class ApiService {
     return environment.apiUrl;
   }
 
+  /* ---------- Products list state ---------- */
+  readonly productsData = signal<ProductListResponse | undefined>(undefined);
+  readonly productsError = signal<ApiError | undefined>(undefined);
+  readonly productsLoading = signal(false);
+
+  /* ---------- Single product state ---------- */
+  readonly productData = signal<ProductResponse | undefined>(undefined);
+  readonly productError = signal<ApiError | undefined>(undefined);
+  readonly productLoading = signal(false);
+
+  /* ---------- Product types state ---------- */
+  readonly productTypesData = signal<ProductTypeResponse[] | undefined>(undefined);
+  readonly productTypesError = signal<ApiError | undefined>(undefined);
+  readonly productTypesLoading = signal(false);
+
+  /* ---------- Login state ---------- */
+  readonly loginData = signal<LoginResponse | undefined>(undefined);
+  readonly loginError = signal<ApiError | undefined>(undefined);
+  readonly loginLoading = signal(false);
+
+  /* ---------- Mutation state ---------- */
+  readonly mutationError = signal<ApiError | undefined>(undefined);
+  readonly mutationLoading = signal(false);
+  readonly mutationSuccess = signal(false);
+
+  /* ------------------------------------------------------------------ */
+  /* Endpoints                                                          */
+  /* ------------------------------------------------------------------ */
+
   /** GET /api/products */
-  getProducts(params?: Partial<ProductListQueryParams>): Observable<ProductListResponse> {
+  getProducts(params?: Partial<ProductListQueryParams>): void {
     const url = `${this.baseUrl()}/api/products`;
-    return this.http
-      .get<ProductListResponse>(url, { params: this.normalizeParams(params) })
-      .pipe(catchError(err => this.handleError(err, 'getProducts')));
+    const query = this.normalizeParams(params);
+    this.productsLoading.set(true);
+    this.productsError.set(undefined);
+    this.http.get<ProductListResponse>(url, { params: this.toHttpParams(query) }).subscribe({
+      next: res => { this.productsData.set(res); this.productsLoading.set(false); },
+      error: err => { this.productsError.set(this.buildError(err, 'getProducts')); this.productsLoading.set(false); },
+    });
   }
 
   /** GET /api/products/{id} */
-  getProductById(id: number, params?: { includeProductType?: boolean; includeProductInventory?: boolean }): Observable<ProductResponse> {
+  getProductById(id: number, params?: { includeProductType?: boolean; includeProductInventory?: boolean }): void {
     const url = `${this.baseUrl()}/api/products/${id}`;
-    return this.http
-      .get<ProductResponse>(url, { params })
-      .pipe(catchError(err => this.handleError(err, 'getProductById')));
+    this.productData.set(undefined);
+    this.productLoading.set(true);
+    this.productError.set(undefined);
+    this.http.get<ProductResponse>(url, { params }).subscribe({
+      next: res => { this.productData.set(res); this.productLoading.set(false); },
+      error: err => { this.productError.set(this.buildError(err, 'getProductById')); this.productLoading.set(false); },
+    });
   }
 
   /** POST /api/products */
-  createProduct(body: CreateProductRequest): Observable<ProductResponse> {
+  createProduct(body: CreateProductRequest): void {
     const url = `${this.baseUrl()}/api/products`;
-    return this.http.post<ProductResponse>(url, body).pipe(catchError(err => this.handleError(err, 'createProduct')));
+    this.startMutation();
+    this.http.post<ProductResponse>(url, body).subscribe({
+      next: () => this.finishMutation(),
+      error: err => this.failMutation('createProduct', err),
+    });
   }
 
   /** PUT /api/products/{id} */
-  updateProduct(id: number, body: UpdateProductRequest): Observable<ProductResponse> {
+  updateProduct(id: number, body: UpdateProductRequest): void {
     const url = `${this.baseUrl()}/api/products/${id}`;
-    return this.http.put<ProductResponse>(url, body).pipe(catchError(err => this.handleError(err, 'updateProduct')));
+    this.startMutation();
+    this.http.put<ProductResponse>(url, body).subscribe({
+      next: () => this.finishMutation(),
+      error: err => this.failMutation('updateProduct', err),
+    });
   }
 
   /** DELETE /api/products/{id} (server deactivates the product) */
-  deleteProduct(id: number): Observable<void> {
+  deleteProduct(id: number): void {
     const url = `${this.baseUrl()}/api/products/${id}`;
-    return this.http.delete<void>(url).pipe(catchError(err => this.handleError(err, 'deleteProduct')));
+    this.startMutation();
+    this.http.delete<void>(url).subscribe({
+      next: () => this.finishMutation(),
+      error: err => this.failMutation('deleteProduct', err),
+    });
   }
 
   /** POST /api/products/{id}/decrement-stock/{quantity} */
-  decrementStock(id: number, quantity: number): Observable<ProductResponse> {
+  decrementStock(id: number, quantity: number): void {
     const url = `${this.baseUrl()}/api/products/${id}/decrement-stock/${quantity}`;
-    return this.http.post<ProductResponse>(url, {}).pipe(catchError(err => this.handleError(err, 'decrementStock')));
+    this.startMutation();
+    this.http.post<ProductResponse>(url, {}).subscribe({
+      next: () => this.finishMutation(),
+      error: err => this.failMutation('decrementStock', err),
+    });
   }
 
   /** POST /api/products/{id}/add-to-stock/{quantity} */
-  addToStock(id: number, quantity: number): Observable<ProductResponse> {
+  addToStock(id: number, quantity: number): void {
     const url = `${this.baseUrl()}/api/products/${id}/add-to-stock/${quantity}`;
-    return this.http.post<ProductResponse>(url, {}).pipe(catchError(err => this.handleError(err, 'addToStock')));
+    this.startMutation();
+    this.http.post<ProductResponse>(url, {}).subscribe({
+      next: () => this.finishMutation(),
+      error: err => this.failMutation('addToStock', err),
+    });
   }
 
   /** GET /api/products/search?name=… (name required, non-empty) */
-  searchProducts(name: string, params?: Partial<ProductListQueryParams>): Observable<ProductListResponse> {
+  searchProducts(name: string, params?: Partial<ProductListQueryParams>): void {
     const url = `${this.baseUrl()}/api/products/search`;
-    const query = this.normalizeParams(params);
-    query.set('name', name);
-    return this.http
-      .get<ProductListResponse>(url, { params: query })
-      .pipe(catchError(err => this.handleError(err, 'searchProducts')));
+    const query = { ...this.normalizeParams(params), name };
+    this.productsLoading.set(true);
+    this.productsError.set(undefined);
+    this.http.get<ProductListResponse>(url, { params: this.toHttpParams(query) }).subscribe({
+      next: res => { this.productsData.set(res); this.productsLoading.set(false); },
+      error: err => { this.productsError.set(this.buildError(err, 'searchProducts')); this.productsLoading.set(false); },
+    });
   }
 
   /** GET /api/products/stock-level?min=&max= (inclusive, min ≥ 0, max ≥ min) */
-  getByStockRange(min: number, max: number, params?: Partial<ProductListQueryParams>): Observable<ProductListResponse> {
+  getByStockRange(min: number, max: number, params?: Partial<ProductListQueryParams>): void {
     const url = `${this.baseUrl()}/api/products/stock-level`;
-    const query = this.normalizeParams(params);
-    query.set('min', String(min));
-    query.set('max', String(max));
-    return this.http
-      .get<ProductListResponse>(url, { params: query })
-      .pipe(catchError(err => this.handleError(err, 'getByStockRange')));
+    const query = { ...this.normalizeParams(params), min: String(min), max: String(max) };
+    this.productsLoading.set(true);
+    this.productsError.set(undefined);
+    this.http.get<ProductListResponse>(url, { params: this.toHttpParams(query) }).subscribe({
+      next: res => { this.productsData.set(res); this.productsLoading.set(false); },
+      error: err => { this.productsError.set(this.buildError(err, 'getByStockRange')); this.productsLoading.set(false); },
+    });
   }
 
   /** GET /api/product-types */
-  getProductTypes(): Observable<ProductTypeResponse[]> {
+  getProductTypes(): void {
     const url = `${this.baseUrl()}/api/product-types`;
-    return this.http.get<ProductTypeResponse[]>(url).pipe(catchError(err => this.handleError(err, 'getProductTypes')));
+    this.productTypesLoading.set(true);
+    this.productTypesError.set(undefined);
+    this.http.get<ProductTypeResponse[]>(url).subscribe({
+      next: res => { this.productTypesData.set(res); this.productTypesLoading.set(false); },
+      error: err => { this.productTypesError.set(this.buildError(err, 'getProductTypes')); this.productTypesLoading.set(false); },
+    });
   }
 
   /** POST /api/auth/login — stores the JWT on success. */
-  login(userName: string, password: string): Observable<LoginResponse> {
+  login(userName: string, password: string): void {
     const url = `${this.baseUrl()}/api/auth/login`;
-    return this.http.post<LoginResponse>(url, { userName, password }).pipe(
-      tap(res => this.auth.saveToken(res.accessToken)),
-      catchError(err => this.handleError(err, 'login'))
-    );
+    this.loginLoading.set(true);
+    this.loginError.set(undefined);
+    this.http.post<LoginResponse>(url, { userName, password }).subscribe({
+      next: res => { this.auth.saveToken(res.accessToken); this.loginData.set(res); this.loginLoading.set(false); },
+      error: err => { this.loginError.set(this.buildError(err, 'login')); this.loginLoading.set(false); },
+    });
   }
 
   /** Client-side logout — clears the stored token. */
@@ -110,7 +176,7 @@ export class ApiService {
     this.auth.clearToken();
   }
 
-  private normalizeParams(params?: Partial<ProductListQueryParams>): HttpParams {
+  private normalizeParams(params?: Partial<ProductListQueryParams>): Record<string, string> {
     const query: Record<string, string> = {};
     if (params) {
       for (const [key, value] of Object.entries(params)) {
@@ -119,14 +185,37 @@ export class ApiService {
         }
       }
     }
+    return query;
+  }
+
+  private toHttpParams(query: Record<string, string>): HttpParams {
     return new HttpParams({ fromObject: query });
   }
 
-  private handleError(err: unknown, operation: string): Observable<never> {
+  private startMutation(): void {
+    this.mutationLoading.set(true);
+    this.mutationError.set(undefined);
+    this.mutationSuccess.set(false);
+  }
+
+  private finishMutation(): void {
+    this.mutationLoading.set(false);
+    this.mutationSuccess.set(true);
+  }
+
+  private failMutation(operation: string, err: unknown): void {
+    this.mutationError.set(this.buildError(err, operation));
+    this.mutationLoading.set(false);
+    this.mutationSuccess.set(false);
+  }
+
+  private buildError(err: unknown, operation: string): ApiError {
     const problem = (err as { error?: ProblemDetails }).error;
-    const status = problem?.status ?? (err as { status?: number })?.status ?? 500;
-    const detail = problem?.detail ?? 'An unexpected error occurred.';
-    const errorCode = String(problem?.extensions?.errorCode ?? 'unknown');
-    return throwError(() => ({ status, errorCode, message: detail, operation }) satisfies ApiError);
+    return {
+      status: problem?.status ?? (err as { status?: number })?.status ?? 500,
+      errorCode: String(problem?.extensions?.errorCode ?? 'unknown'),
+      message: problem?.detail ?? 'An unexpected error occurred.',
+      operation,
+    } satisfies ApiError;
   }
 }

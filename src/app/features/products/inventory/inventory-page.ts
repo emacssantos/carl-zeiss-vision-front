@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import { ApiService } from '../../../core/api/api.service';
@@ -15,13 +15,7 @@ interface ProductForm {
   price: string;
   typeId: string;
   stock: string;
-}
-
-interface StockAdjustment {
-  productId: number;
-  productName: string;
-  type: 'add' | 'decrement';
-}
+};
 
 const emptyForm: ProductForm = {
   name: '',
@@ -31,11 +25,12 @@ const emptyForm: ProductForm = {
   stock: '0',
 };
 
-/**
- * Product inventory page. Lists products with their available stock and
- * provides search, stock-range filtering, create/edit, delete, and
- * add/decrement stock actions against the Carl Zeiss Vision API.
- */
+interface StockAdjustment {
+  productId: number;
+  productName: string;
+  type: 'add' | 'decrement';
+};
+
 @Component({
   selector: 'app-inventory-page',
   imports: [FormsModule, AppButtonComponent, AppInputComponent, AppSelectComponent, AppGridComponent],
@@ -45,13 +40,27 @@ const emptyForm: ProductForm = {
 export class InventoryPage {
   private readonly api = inject(ApiService);
 
-  protected readonly products = signal<ProductListItemResponse[]>([]);
-  protected readonly productTypesLookup = signal<Record<number, ProductTypeResponse>>({});
-  protected readonly productTypeOptions = signal<{ value: string; label: string }[]>([]);
-  protected readonly loading = signal(false);
-  protected readonly saving = signal(false);
-  protected readonly errorMessage = signal('');
+  protected readonly products = computed(() => this.api.productsData()?.products ?? []);
+  protected readonly productTypesLookup = computed(() => this.api.productsData()?.productTypesLookup ?? {});
+  protected readonly productCount = computed(() => this.products().length);
+  protected readonly totalStock = computed(() =>
+    this.products().reduce((sum, p) => sum + (p.stockQuantity ?? 0), 0),
+  );
+  protected readonly loading = computed(() => this.api.productsLoading());
+  protected readonly validationError = signal('');
+  protected readonly errorMessage = computed(() => {
+    if (this.validationError()) return this.validationError()!;
+    const m = this.api.mutationError();
+    if (m) return this.formatError(m);
+    const p = this.api.productsError();
+    if (p) return this.formatError(p);
+    const pr = this.api.productError();
+    if (pr) return this.formatError(pr);
+    return '';
+  });
+  protected readonly saving = computed(() => this.api.mutationLoading());
 
+  protected readonly productTypeOptions = signal<{ value: string; label: string }[]>([]);
   protected readonly showProductDialog = signal(false);
   protected readonly editingProduct = signal<ProductListItemResponse | null>(null);
   protected readonly pendingDeleteId = signal<number | null>(null);
@@ -63,6 +72,7 @@ export class InventoryPage {
   protected stockMin = '';
   protected stockMax = '';
   protected stockQuantity = '1';
+
   protected form: ProductForm = { ...emptyForm };
 
   protected readonly columns = computed<GridColumn[]>(() => [
@@ -73,30 +83,50 @@ export class InventoryPage {
     { key: 'stock', header: 'Stock', cellText: row => String(row.stockQuantity ?? 0) },
   ]);
 
-  protected readonly productCount = computed(() => this.products().length);
-  protected readonly totalStock = computed(() =>
-    this.products().reduce((sum, p) => sum + (p.stockQuantity ?? 0), 0),
-  );
-
   constructor() {
-    this.loadProducts();
-    this.loadProductTypes();
+    this.api.getProducts();
+    this.api.getProductTypes();
+
+    effect(() => {
+      const types = this.api.productTypesData();
+      if (types) {
+        this.productTypeOptions.set(
+          (types ?? []).map(type => ({ value: String(type.id), label: type.name })),
+        );
+      }
+    });
+
+    effect(() => {
+      const fetched = this.api.productData();
+      if (fetched) {
+        this.form = {
+          name: fetched.name ?? '',
+          description: fetched.description ?? '',
+          price: String(fetched.price ?? ''),
+          typeId: String(fetched.productTypeId ?? ''),
+          stock: String(fetched.stockQuantity ?? 0),
+        };
+        this.editingProduct.set(fetched);
+        this.showProductDialog.set(true);
+      }
+    });
+
+    effect(() => {
+      if (this.api.mutationSuccess()) {
+        this.showProductDialog.set(false);
+        this.editingProduct.set(null);
+        this.showStockDialog.set(false);
+        this.stockAdjustment.set(null);
+        this.pendingDeleteId.set(null);
+        this.pendingDeleteName.set('');
+        this.validationError.set('');
+        this.loadProducts();
+      }
+    });
   }
 
   protected loadProducts(): void {
-    this.loading.set(true);
-    this.errorMessage.set('');
-    this.api.getProducts().subscribe({
-      next: response => {
-        this.products.set(response.products ?? []);
-        this.productTypesLookup.set(response.productTypesLookup ?? {});
-        this.loading.set(false);
-      },
-      error: err => {
-        this.errorMessage.set(this.formatError(err));
-        this.loading.set(false);
-      },
-    });
+    this.api.getProducts();
   }
 
   protected onSearch(): void {
@@ -105,19 +135,7 @@ export class InventoryPage {
       this.loadProducts();
       return;
     }
-    this.loading.set(true);
-    this.errorMessage.set('');
-    this.api.searchProducts(query).subscribe({
-      next: response => {
-        this.products.set(response.products ?? []);
-        this.productTypesLookup.set(response.productTypesLookup ?? {});
-        this.loading.set(false);
-      },
-      error: err => {
-        this.errorMessage.set(this.formatError(err));
-        this.loading.set(false);
-      },
-    });
+    this.api.searchProducts(query);
   }
 
   protected onFilterByStock(): void {
@@ -129,27 +147,14 @@ export class InventoryPage {
       return;
     }
     if ((min !== null && (!Number.isFinite(min) || min < 0)) || (max !== null && (!Number.isFinite(max) || max < 0))) {
-      this.errorMessage.set('Stock bounds must be non-negative numbers.');
+      this.validationError.set('Stock bounds must be non-negative numbers.');
       return;
     }
     if (min !== null && max !== null && min > max) {
-      this.errorMessage.set('Minimum stock cannot exceed maximum stock.');
+      this.validationError.set('Minimum stock cannot exceed maximum stock.');
       return;
     }
-
-    this.loading.set(true);
-    this.errorMessage.set('');
-    this.api.getByStockRange(min ?? 0, max ?? Number.MAX_SAFE_INTEGER).subscribe({
-      next: response => {
-        this.products.set(response.products ?? []);
-        this.productTypesLookup.set(response.productTypesLookup ?? {});
-        this.loading.set(false);
-      },
-      error: err => {
-        this.errorMessage.set(this.formatError(err));
-        this.loading.set(false);
-      },
-    });
+    this.api.getByStockRange(min ?? 0, max ?? Number.MAX_SAFE_INTEGER);
   }
 
   protected clearFilters(): void {
@@ -162,31 +167,19 @@ export class InventoryPage {
   protected openAddDialog(): void {
     this.form = { ...emptyForm };
     this.editingProduct.set(null);
-    this.errorMessage.set('');
+    this.validationError.set('');
     this.showProductDialog.set(true);
   }
 
   protected openEditDialog(product: ProductListItemResponse): void {
-    this.errorMessage.set('');
-    this.api.getProductById(product.id, { includeProductType: true, includeProductInventory: true }).subscribe({
-      next: fetched => {
-        this.form = {
-          name: fetched.name ?? '',
-          description: fetched.description ?? '',
-          price: String(fetched.price ?? ''),
-          typeId: String(fetched.productTypeId ?? ''),
-          stock: String(fetched.stockQuantity ?? 0),
-        };
-        this.editingProduct.set(fetched);
-        this.showProductDialog.set(true);
-      },
-      error: err => this.errorMessage.set(this.formatError(err)),
-    });
+    this.validationError.set('');
+    this.api.getProductById(product.id, { includeProductType: true, includeProductInventory: true });
   }
 
   protected closeProductDialog(): void {
     this.showProductDialog.set(false);
     this.editingProduct.set(null);
+    this.validationError.set('');
   }
 
   protected onProductSubmit(): void {
@@ -195,79 +188,40 @@ export class InventoryPage {
     const typeId = Number(this.form.typeId);
 
     if (!name) {
-      this.errorMessage.set('Product name is required.');
+      this.validationError.set('Product name is required.');
       return;
     }
     if (!Number.isFinite(price) || price < 0) {
-      this.errorMessage.set('Enter a valid non-negative price.');
+      this.validationError.set('Enter a valid non-negative price.');
       return;
     }
     if (!Number.isInteger(typeId) || typeId <= 0) {
-      this.errorMessage.set('Choose a product type.');
+      this.validationError.set('Choose a product type.');
       return;
     }
 
     if (this.editingProduct() !== null) {
-      this.updateProduct(name, price, typeId);
+      const editing = this.editingProduct()!;
+      this.api.updateProduct(editing.id, {
+        name,
+        description: this.form.description.trim() || null,
+        price,
+        productTypeId: typeId,
+      });
     } else {
       const stock = Number(this.form.stock);
       if (!Number.isInteger(stock) || stock < 0) {
-        this.errorMessage.set('Initial stock must be a whole number of zero or more.');
+        this.validationError.set('Initial stock must be a whole number of zero or more.');
         return;
       }
-      this.createProduct(name, price, typeId, stock);
-    }
-  }
-
-  private createProduct(name: string, price: number, typeId: number, stock: number): void {
-    this.saving.set(true);
-    this.errorMessage.set('');
-    this.api
-      .createProduct({
+      this.api.createProduct({
         name,
         description: this.form.description.trim() || null,
         price,
         productTypeId: typeId,
         initialStock: stock,
-      })
-      .subscribe({
-        next: () => {
-          this.saving.set(false);
-          this.closeProductDialog();
-          this.loadProducts();
-        },
-        error: err => {
-          this.saving.set(false);
-          this.errorMessage.set(this.formatError(err));
-        },
       });
-  }
-
-  private updateProduct(name: string, price: number, typeId: number): void {
-    const editing = this.editingProduct();
-    if (editing === null) {
-      return;
     }
-    this.saving.set(true);
-    this.errorMessage.set('');
-    this.api
-      .updateProduct(editing.id, {
-        name,
-        description: this.form.description.trim() || null,
-        price,
-        productTypeId: typeId,
-      })
-      .subscribe({
-        next: () => {
-          this.saving.set(false);
-          this.closeProductDialog();
-          this.loadProducts();
-        },
-        error: err => {
-          this.saving.set(false);
-          this.errorMessage.set(this.formatError(err));
-        },
-      });
   }
 
   protected confirmDelete(product: ProductListItemResponse): void {
@@ -285,25 +239,13 @@ export class InventoryPage {
     if (id === null) {
       return;
     }
-    this.saving.set(true);
-    this.errorMessage.set('');
-    this.api.deleteProduct(id).subscribe({
-      next: () => {
-        this.saving.set(false);
-        this.cancelDelete();
-        this.loadProducts();
-      },
-      error: err => {
-        this.saving.set(false);
-        this.errorMessage.set(this.formatError(err));
-      },
-    });
+    this.api.deleteProduct(id);
   }
 
   protected openStockDialog(product: ProductListItemResponse, type: 'add' | 'decrement'): void {
     this.stockAdjustment.set({ productId: product.id, productName: product.name, type });
     this.stockQuantity = '1';
-    this.errorMessage.set('');
+    this.validationError.set('');
     this.showStockDialog.set(true);
   }
 
@@ -319,33 +261,21 @@ export class InventoryPage {
     }
     const quantity = Number(this.stockQuantity);
     if (!Number.isInteger(quantity) || quantity <= 0) {
-      this.errorMessage.set('Enter a positive whole number.');
+      this.validationError.set('Enter a positive whole number.');
       return;
     }
-    this.saving.set(true);
-    this.errorMessage.set('');
-    const request =
-      adjustment.type === 'add'
-        ? this.api.addToStock(adjustment.productId, quantity)
-        : this.api.decrementStock(adjustment.productId, quantity);
-    request.subscribe({
-      next: () => {
-        this.saving.set(false);
-        this.closeStockDialog();
-        this.loadProducts();
-      },
-      error: err => {
-        this.saving.set(false);
-        this.errorMessage.set(this.formatError(err));
-      },
-    });
+    if (adjustment.type === 'add') {
+      this.api.addToStock(adjustment.productId, quantity);
+    } else {
+      this.api.decrementStock(adjustment.productId, quantity);
+    }
   }
 
   protected formatPrice(value: number): string {
     return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value);
   }
 
-  private formatError(err: unknown): string {
+  private formatError(err: { status?: number; message?: string }): string {
     const apiError = err as { status?: number; message?: string };
     if (apiError?.status === 401) {
       return 'Your session has expired. Please sign in again.';
@@ -357,19 +287,5 @@ export class InventoryPage {
       return apiError.message || 'The submitted values are invalid.';
     }
     return apiError?.message || 'An unexpected error occurred. Please try again.';
-  }
-
-  private loadProductTypes(): void {
-    this.api.getProductTypes().subscribe({
-      next: types => {
-        this.productTypeOptions.set(
-          (types ?? []).map(type => ({ value: String(type.id), label: type.name })),
-        );
-      },
-      error: () => {
-        // Product-type names also arrive with each product list response;
-        // failing to preload the options alone is not fatal.
-      },
-    });
   }
 }

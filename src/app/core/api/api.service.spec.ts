@@ -1,7 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
-import { firstValueFrom } from 'rxjs';
 
 import { ApiService } from './api.service';
 import { AuthService } from '../auth/auth.service';
@@ -27,103 +26,122 @@ describe('ApiService', () => {
     TestBed.resetTestingModule();
   });
 
-  it('GET /api/products lists products', async () => {
-    const promise = firstValueFrom(service.getProducts());
+  it('GET /api/products lists products', () => {
+    service.getProducts();
     const req = httpMock.expectOne(`${environment.apiUrl}/api/products`);
     expect(req.request.method).toBe('GET');
     req.flush({ products: [], productTypesLookup: {} });
-    const response = await promise;
-    expect(response.products).toEqual([]);
-    expect(response.productTypesLookup).toEqual({});
+    expect(service.productsData()?.products).toEqual([]);
+    expect(service.productsData()?.productTypesLookup).toEqual({});
+    expect(service.productsLoading()).toBe(false);
   });
 
-  it('POST /api/auth/login posts body and saves token', async () => {
+  it('POST /api/auth/login posts body and saves token', () => {
     const auth = TestBed.inject(AuthService);
-    const promise = firstValueFrom(service.login('user', 'pass'));
+    service.login('user', 'pass');
     const req = httpMock.expectOne(`${environment.apiUrl}/api/auth/login`);
     expect(req.request.method).toBe('POST');
     expect(req.request.body).toEqual({ userName: 'user', password: 'pass' });
     req.flush({ accessToken: 'token-123', expiresAtUtc: '2026-01-01T00:00:00Z', userId: 1, userName: 'user', role: 'admin' });
-    await promise;
     expect(auth.getToken()).toBe('token-123');
     expect(auth.isLoggedIn()).toBe(true);
+    expect(service.loginData()?.accessToken).toBe('token-123');
+    expect(service.loginLoading()).toBe(false);
   });
 
-  it('GET /api/product-types lists product types', async () => {
-    const promise = firstValueFrom(service.getProductTypes());
+  it('GET /api/product-types lists product types', () => {
+    service.getProductTypes();
     const req = httpMock.expectOne(`${environment.apiUrl}/api/product-types`);
     expect(req.request.method).toBe('GET');
     req.flush([{ id: 1, name: 'Lens' }]);
-    const response = await promise;
-    expect(response).toEqual([{ id: 1, name: 'Lens' }]);
+    expect(service.productTypesData()).toEqual([{ id: 1, name: 'Lens' }]);
+    expect(service.productTypesLoading()).toBe(false);
   });
 
-  it('GET /api/products/search forwards name param', async () => {
-    const promise = firstValueFrom(service.searchProducts('zeiss'));
-    const req = httpMock.expectOne(`${environment.apiUrl}/api/products/search`);
+  it('GET /api/products/search forwards name param', () => {
+    service.searchProducts('zeiss');
+    const req = httpMock.expectOne(`${environment.apiUrl}/api/products/search?name=zeiss`);
     expect(req.request.method).toBe('GET');
+    expect(req.request.params.get('name')).toBe('zeiss');
     req.flush({ products: [], productTypesLookup: {} });
-    await promise;
+    expect(service.productsData()?.products).toEqual([]);
   });
 
-  it('GET /api/products/stock-level forwards min and max params', async () => {
-    const promise = firstValueFrom(service.getByStockRange(1, 10));
-    const req = httpMock.expectOne(`${environment.apiUrl}/api/products/stock-level`);
+  it('GET /api/products/stock-level forwards min and max params', () => {
+    service.getByStockRange(1, 10);
+    const req = httpMock.expectOne(`${environment.apiUrl}/api/products/stock-level?min=1&max=10`);
     expect(req.request.method).toBe('GET');
+    expect(req.request.params.get('min')).toBe('1');
+    expect(req.request.params.get('max')).toBe('10');
     req.flush({ products: [], productTypesLookup: {} });
-    await promise;
+    expect(service.productsData()?.products).toEqual([]);
   });
 
-  it('POST /api/products sends create body', async () => {
+  it('POST /api/products sends create body', () => {
     const body: CreateProductRequest = { name: 'Lens', description: 'Desc', price: 10, productTypeId: 1, initialStock: 5 };
-    const promise = firstValueFrom(service.createProduct(body));
+    service.createProduct(body);
     const req = httpMock.expectOne(`${environment.apiUrl}/api/products`);
     expect(req.request.method).toBe('POST');
     expect(req.request.body).toEqual(body);
     req.flush({ id: 123456, name: 'Lens' });
-    await promise;
+    expect(service.mutationSuccess()).toBe(true);
+    expect(service.mutationLoading()).toBe(false);
+    expect(service.mutationError()).toBeUndefined();
   });
 
-  it('PUT /api/products/{id} sends update body', async () => {
-    const promise = firstValueFrom(service.updateProduct(123456, { name: 'New', description: null, price: 11, productTypeId: 2 }));
+  it('PUT /api/products/{id} sends update body', () => {
+    service.updateProduct(123456, { name: 'New', description: null, price: 11, productTypeId: 2 });
     const req = httpMock.expectOne(`${environment.apiUrl}/api/products/123456`);
     expect(req.request.method).toBe('PUT');
     expect(req.request.body).toEqual({ name: 'New', description: null, price: 11, productTypeId: 2 });
     req.flush({ id: 123456, name: 'New' });
-    await promise;
+    expect(service.mutationSuccess()).toBe(true);
   });
 
-  it('DELETE /api/products/{id} deletes', async () => {
-    const promise = firstValueFrom(service.deleteProduct(123456));
+  it('DELETE /api/products/{id} deletes', () => {
+    service.deleteProduct(123456);
     const req = httpMock.expectOne(`${environment.apiUrl}/api/products/123456`);
     expect(req.request.method).toBe('DELETE');
     req.flush(null);
-    await promise;
+    expect(service.mutationSuccess()).toBe(true);
   });
 
-  it('POST /api/products/{id}/add-to-stock/{quantity} posts add stock', async () => {
-    const promise = firstValueFrom(service.addToStock(123456, 5));
+  it('POST /api/products/{id}/add-to-stock/{quantity} posts add stock', () => {
+    service.addToStock(123456, 5);
     const req = httpMock.expectOne(`${environment.apiUrl}/api/products/123456/add-to-stock/5`);
     expect(req.request.method).toBe('POST');
     req.flush({ id: 123456, stockQuantity: 10 });
-    await promise;
+    expect(service.mutationSuccess()).toBe(true);
   });
 
-  it('POST /api/products/{id}/decrement-stock/{quantity} posts decrement stock', async () => {
-    const promise = firstValueFrom(service.decrementStock(123456, 2));
+  it('POST /api/products/{id}/decrement-stock/{quantity} posts decrement stock', () => {
+    service.decrementStock(123456, 2);
     const req = httpMock.expectOne(`${environment.apiUrl}/api/products/123456/decrement-stock/2`);
     expect(req.request.method).toBe('POST');
     req.flush({ id: 123456, stockQuantity: 8 });
-    await promise;
+    expect(service.mutationSuccess()).toBe(true);
   });
 
-  it('GET /api/products/{id} fetches one product', async () => {
-    const promise = firstValueFrom(service.getProductById(123456));
+  it('GET /api/products/{id} fetches one product', () => {
+    service.getProductById(123456);
     const req = httpMock.expectOne(`${environment.apiUrl}/api/products/123456`);
     expect(req.request.method).toBe('GET');
     req.flush({ id: 123456, name: 'Lens' });
-    const response = await promise;
-    expect(response.id).toBe(123456);
+    expect(service.productData()?.id).toBe(123456);
+  });
+
+  it('maps problem+json error body to ApiError', () => {
+    service.getProducts();
+    const req = httpMock.expectOne(`${environment.apiUrl}/api/products`);
+    req.flush(
+      { status: 400, title: 'ValidationFailed', detail: 'Name is required.', extensions: { code: 3, errorCode: 'ValidationFailed' } },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    const err = service.productsError();
+    expect(err?.status).toBe(400);
+    expect(err?.errorCode).toBe('ValidationFailed');
+    expect(err?.message).toBe('Name is required.');
+    expect(err?.operation).toBe('getProducts');
   });
 });
 
