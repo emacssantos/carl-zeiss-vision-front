@@ -1,5 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { Router } from '@angular/router';
 import { environment } from '../environments';
 import { AuthService } from '../auth/auth.service';
 import { ApiError } from './api-error.model';
@@ -17,6 +18,7 @@ interface ProblemDetails {
 export class ApiService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
 
   private baseUrl(): string {
     return environment.apiUrl;
@@ -59,7 +61,7 @@ export class ApiService {
     this.productsError.set(undefined);
     this.http.get<ProductListResponse>(url, { params: this.toHttpParams(query) }).subscribe({
       next: res => { this.productsData.set(res); this.productsLoading.set(false); },
-      error: err => { this.productsError.set(this.buildError(err, 'getProducts')); this.productsLoading.set(false); },
+      error: err => { this.maybeHandleUnauthorized(err); this.productsError.set(this.buildError(err, 'getProducts')); this.productsLoading.set(false); },
     });
   }
 
@@ -71,7 +73,7 @@ export class ApiService {
     this.productError.set(undefined);
     this.http.get<ProductResponse>(url, { params }).subscribe({
       next: res => { this.productData.set(res); this.productLoading.set(false); },
-      error: err => { this.productError.set(this.buildError(err, 'getProductById')); this.productLoading.set(false); },
+      error: err => { this.maybeHandleUnauthorized(err); this.productError.set(this.buildError(err, 'getProductById')); this.productLoading.set(false); },
     });
   }
 
@@ -133,7 +135,7 @@ export class ApiService {
     this.productsError.set(undefined);
     this.http.get<ProductListResponse>(url, { params: this.toHttpParams(query) }).subscribe({
       next: res => { this.productsData.set(res); this.productsLoading.set(false); },
-      error: err => { this.productsError.set(this.buildError(err, 'searchProducts')); this.productsLoading.set(false); },
+      error: err => { this.maybeHandleUnauthorized(err); this.productsError.set(this.buildError(err, 'searchProducts')); this.productsLoading.set(false); },
     });
   }
 
@@ -145,7 +147,7 @@ export class ApiService {
     this.productsError.set(undefined);
     this.http.get<ProductListResponse>(url, { params: this.toHttpParams(query) }).subscribe({
       next: res => { this.productsData.set(res); this.productsLoading.set(false); },
-      error: err => { this.productsError.set(this.buildError(err, 'getByStockRange')); this.productsLoading.set(false); },
+      error: err => { this.maybeHandleUnauthorized(err); this.productsError.set(this.buildError(err, 'getByStockRange')); this.productsLoading.set(false); },
     });
   }
 
@@ -156,7 +158,7 @@ export class ApiService {
     this.productTypesError.set(undefined);
     this.http.get<ProductTypeResponse[]>(url).subscribe({
       next: res => { this.productTypesData.set(res); this.productTypesLoading.set(false); },
-      error: err => { this.productTypesError.set(this.buildError(err, 'getProductTypes')); this.productTypesLoading.set(false); },
+      error: err => { this.maybeHandleUnauthorized(err); this.productTypesError.set(this.buildError(err, 'getProductTypes')); this.productTypesLoading.set(false); },
     });
   }
 
@@ -167,7 +169,7 @@ export class ApiService {
     this.loginError.set(undefined);
     this.http.post<LoginResponse>(url, { userName, password }).subscribe({
       next: res => { this.auth.saveToken(res.accessToken); this.loginData.set(res); this.loginLoading.set(false); },
-      error: err => { this.loginError.set(this.buildError(err, 'login')); this.loginLoading.set(false); },
+      error: err => { this.maybeHandleUnauthorized(err); this.loginError.set(this.buildError(err, 'login')); this.loginLoading.set(false); },
     });
   }
 
@@ -204,9 +206,18 @@ export class ApiService {
   }
 
   private failMutation(operation: string, err: unknown): void {
+    this.maybeHandleUnauthorized(err);
     this.mutationError.set(this.buildError(err, operation));
     this.mutationLoading.set(false);
     this.mutationSuccess.set(false);
+  }
+
+  /** Check for 401 and clear the session; called from error callbacks. */
+  private maybeHandleUnauthorized(err: unknown): void {
+    if ((err as { status?: number })?.status === 401) {
+      this.auth.clearToken();
+      void this.router.navigate(['/login']);
+    }
   }
 
   private buildError(err: unknown, operation: string): ApiError {
