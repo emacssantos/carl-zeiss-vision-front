@@ -1,0 +1,23 @@
+<div class="form-field">
+  @if (label()) {
+    <label [for]="selectId">
+      {{ label() }}
+      @if (isRequired()) {
+        <span class="required-mark" aria-hidden="true">*</span>
+      }
+    </label>
+  }
+  <select
+    [id]="selectId"
+    [disabled]="isDisabled()"
+    (change)="onSelect($event)"
+    (blur)="onBlur()"
+  >
+    @if (placeholder()) {
+      <option value="">{{ placeholder() }}</option>
+    }
+    @for (opt of options(); track opt.value) {
+      <option [value]="opt.value" [selected]="opt.value === value()">{{ opt.label }}</option>
+    }
+  </select>
+</div>

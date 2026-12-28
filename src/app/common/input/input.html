@@ -1,0 +1,27 @@
+<div class="form-field">
+  @if (label()) {
+    <label [for]="inputId">
+      {{ label() }}
+      @if (isRequired()) {
+        <span class="required-mark" aria-hidden="true">*</span>
+      }
+    </label>
+  }
+  <input
+    [id]="inputId"
+    [type]="type()"
+    [placeholder]="placeholder()"
+    [value]="value()"
+    [disabled]="isDisabled()"
+    [class.has-error]="showError()"
+    [attr.autocomplete]="autocomplete() || (type() === 'password' ? 'current-password' : 'off')"
+    (input)="onInput($event)"
+    (blur)="onBlur()"
+  />
+  @if (hint() && !showError()) {
+    <span class="field-hint">{{ hint() }}</span>
+  }
+  @if (showError()) {
+    <span class="field-error" role="alert">{{ errorMessage() }}</span>
+  }
+</div>

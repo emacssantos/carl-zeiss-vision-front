@@ -1,0 +1,46 @@
+.form-field {
+  display: grid;
+  gap: 6px;
+}
+label {
+  color: #243d50;
+  font-size: 13px;
+  font-weight: 600;
+}
+.required-mark {
+  margin-left: 4px;
+  color: #c0392b;
+}
+input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid #dce3e8;
+  border-radius: 5px;
+  outline: none;
+  background: #fff;
+  color: #142f43;
+  font: inherit;
+  font-size: 14px;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+input:focus {
+  border-color: #1783c2;
+  box-shadow: 0 0 0 3px rgb(23 131 194 / 12%);
+}
+input:disabled {
+  background: #f3f6f8;
+  cursor: not-allowed;
+}
+input.ng-invalid.ng-touched,
+input.has-error {
+  border-color: #c0392b;
+}
+.field-hint {
+  color: #91a0aa;
+  font-size: 11px;
+}
+.field-error {
+  color: #c0392b;
+  font-size: 12px;
+}

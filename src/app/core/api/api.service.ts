@@ -1,16 +1,17 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { environment } from '../environments';
-import { map, catchError, tap, Observable, throwError } from 'rxjs';
+import { catchError, tap, Observable, throwError } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
-import { ApiProblem } from './api-problem.model';
+import { ApiError } from './api-error.model';
 import { ProductListResponse, ProductResponse, CreateProductRequest, UpdateProductRequest, LoginResponse, ProductTypeResponse, ProductListQueryParams } from '../models/product.models';
 
-export interface ApiError {
-  status: number;
-  errorCode: string;
-  message: string;
-  operation: string;
+/** RFC 7807 problem+json payload returned by the API on failures. */
+interface ProblemDetails {
+  status?: number;
+  title?: string;
+  detail?: string;
+  extensions?: { code?: number | string; errorCode?: string; [key: string]: unknown };
 }
 
 @Injectable({ providedIn: 'root' })
@@ -71,7 +72,8 @@ export class ApiService {
   /** GET /api/products/search?name=… (name required, non-empty) */
   searchProducts(name: string, params?: Partial<ProductListQueryParams>): Observable<ProductListResponse> {
     const url = `${this.baseUrl()}/api/products/search`;
-    const query = { ...this.normalizeParams(params), name };
+    const query = this.normalizeParams(params);
+    query.set('name', name);
     return this.http
       .get<ProductListResponse>(url, { params: query })
       .pipe(catchError(err => this.handleError(err, 'searchProducts')));
@@ -80,7 +82,9 @@ export class ApiService {
   /** GET /api/products/stock-level?min=&max= (inclusive, min ≥ 0, max ≥ min) */
   getByStockRange(min: number, max: number, params?: Partial<ProductListQueryParams>): Observable<ProductListResponse> {
     const url = `${this.baseUrl()}/api/products/stock-level`;
-    const query = { ...this.normalizeParams(params), min, max };
+    const query = this.normalizeParams(params);
+    query.set('min', String(min));
+    query.set('max', String(max));
     return this.http
       .get<ProductListResponse>(url, { params: query })
       .pipe(catchError(err => this.handleError(err, 'getByStockRange')));
@@ -96,8 +100,7 @@ export class ApiService {
   login(userName: string, password: string): Observable<LoginResponse> {
     const url = `${this.baseUrl()}/api/auth/login`;
     return this.http.post<LoginResponse>(url, { userName, password }).pipe(
-      tap(res => this.auth.saveToken(res.accessToken, res.expiresAtUtc)),
-      map(res => res),
+      tap(res => this.auth.saveToken(res.accessToken)),
       catchError(err => this.handleError(err, 'login'))
     );
   }
@@ -107,24 +110,23 @@ export class ApiService {
     this.auth.clearToken();
   }
 
-  private normalizeParams(params?: Partial<ProductListQueryParams>): Record<string, unknown> {
-    if (!params) {
-      return {};
-    }
-    const query: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(params)) {
-      if (value !== undefined && value !== null) {
-        query[key] = value;
+  private normalizeParams(params?: Partial<ProductListQueryParams>): HttpParams {
+    const query: Record<string, string> = {};
+    if (params) {
+      for (const [key, value] of Object.entries(params)) {
+        if (value !== undefined && value !== null) {
+          query[key] = String(value);
+        }
       }
     }
-    return query;
+    return new HttpParams({ fromObject: query });
   }
 
   private handleError(err: unknown, operation: string): Observable<never> {
-    const problem = (err as { error?: ApiProblem }).error;
+    const problem = (err as { error?: ProblemDetails }).error;
     const status = problem?.status ?? (err as { status?: number })?.status ?? 500;
     const detail = problem?.detail ?? 'An unexpected error occurred.';
-    const errorCode = String(problem?.extensions?.errorCode ?? problem?.errorCode ?? 'unknown');
+    const errorCode = String(problem?.extensions?.errorCode ?? 'unknown');
     return throwError(() => ({ status, errorCode, message: detail, operation }) satisfies ApiError);
   }
 }

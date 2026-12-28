@@ -1,49 +1,33 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+
 import { App } from './app';
 
 describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
-    })
-      .compileComponents();
+      providers: [provideRouter([])],
+    }).compileComponents();
   });
 
-  it('should create the app', () => {
+  it('creates the app shell', () => {
     const fixture = TestBed.createComponent(App);
-    const app = fixture.componentInstance;
-    expect(app).toBeTruthy();
+    expect(fixture.componentInstance).toBeTruthy();
   });
 
-  it('should render the ZEISS Vision sign-in form', async () => {
+  it('renders the ZEISS Vision brand header', async () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('h1')?.textContent).toContain('See more.');
-    expect(compiled.querySelector('#sign-in-title')?.textContent).toContain('Welcome back');
-    expect(compiled.querySelector('form')).toBeTruthy();
-    expect(compiled.querySelector('button[type="submit"]')?.hasAttribute('disabled')).toBe(true);
+    expect(compiled.querySelector('.brand-name')?.textContent).toContain('ZEISS');
+    expect(compiled.querySelector('.brand-name')?.textContent).toContain('VISION');
   });
 
-  it('should explain that sign-in is not connected after submission', async () => {
+  it('renders a router outlet for pages', async () => {
     const fixture = TestBed.createComponent(App);
-    fixture.detectChanges();
-
-    const email = fixture.nativeElement.querySelector('#email') as HTMLInputElement;
-    const password = fixture.nativeElement.querySelector('#password') as HTMLInputElement;
-    email.value = 'vision@example.com';
-    email.dispatchEvent(new Event('input'));
-    password.value = 'example-password';
-    password.dispatchEvent(new Event('input'));
-
     await fixture.whenStable();
-    fixture.detectChanges();
-    const form = fixture.nativeElement.querySelector('form') as HTMLFormElement;
-    form.dispatchEvent(new Event('submit'));
-    fixture.detectChanges();
-
-    expect(fixture.nativeElement.querySelector('[role="status"]')?.textContent).toContain(
-      'Sign-in is not connected yet',
-    );
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('router-outlet')).toBeTruthy();
   });
 });

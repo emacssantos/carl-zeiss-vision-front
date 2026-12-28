@@ -1,0 +1,29 @@
+.table-wrap {
+  overflow-x: auto;
+}
+table.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 320px;
+}
+th,
+td {
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid #e3e8ec;
+}
+th {
+  background: #092d4a;
+  color: #fff;
+  font-weight: 700;
+}
+tr:hover td {
+  background: #f9fafb;
+}
+td.id-cell {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+}
+.empty-cell {
+  text-align: center;
+  color: #7c8b96;
+}

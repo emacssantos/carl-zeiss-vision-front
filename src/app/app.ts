@@ -1,18 +1,19 @@
-import { Component, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { Component, inject } from '@angular/core';
+import { Router, RouterLink, RouterOutlet } from '@angular/router';
+import { AuthService } from './core/auth/auth.service';
 
 @Component({
-  imports: [FormsModule],
   selector: 'app-root',
-  styleUrl: './app.scss',
+  imports: [RouterOutlet, RouterLink],
   templateUrl: './app.html',
+  styleUrls: ['./app.scss'],
 })
 export class App {
-  protected email = '';
-  protected password = '';
-  protected readonly signInMessage = signal('');
+  protected readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
 
-  protected onSubmit(): void {
-    this.signInMessage.set('Sign-in is not connected yet. Please check back soon.');
+  protected signOut(): void {
+    this.auth.clearToken();
+    void this.router.navigate(['/login']);
   }
 }

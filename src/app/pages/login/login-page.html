@@ -1,0 +1,43 @@
+<div class="form-panel" aria-labelledby="login-title">
+  <div class="form-heading">
+    <p class="eyebrow">YOUR ACCOUNT</p>
+    <h2 id="login-title">Sign in to ZEISS Vision</h2>
+    <p>Enter your username and password.</p>
+  </div>
+
+  <form class="login-form" (ngSubmit)="onSubmit()">
+    <app-input
+      label="Username"
+      name="username"
+      autocomplete="username"
+      placeholder="Enter your username"
+      [isRequired]="true"
+      [(ngModel)]="username"
+    ></app-input>
+
+    <app-input
+      label="Password"
+      name="password"
+      type="password"
+      placeholder="Enter your password"
+      [isRequired]="true"
+      [(ngModel)]="password"
+    ></app-input>
+
+    <app-button
+      type="submit"
+      [loading]="submitting()"
+      [disabled]="username.trim() === '' || password === ''"
+    >
+      Sign in
+    </app-button>
+
+    @if (errorMessage()) {
+      <p class="form-message" role="alert">{{ errorMessage() }}</p>
+    }
+  </form>
+
+  <p class="form-footnote">
+    Your vision journey, all in one place.
+  </p>
+</div>
