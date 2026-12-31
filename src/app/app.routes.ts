@@ -13,6 +13,7 @@ export const routes: Routes = [
   { path: 'login', canActivate: [guestGuard], loadComponent: () => import('./pages/login/login-page').then(m => m.LoginPage) },
   { path: 'inventory', canActivate: [authGuard], loadComponent: () => import('./features/products/inventory/inventory-page').then(m => m.InventoryPage) },
   { path: 'products/new', canActivate: [authGuard], loadComponent: () => import('./features/products/create/product-create-page').then(m => m.ProductCreatePage) },
+  { path: 'products/:id/edit', canActivate: [authGuard], loadComponent: () => import('./features/products/edit/product-edit-page').then(m => m.ProductEditPage) },
   { path: 'product-types', canActivate: [authGuard], loadComponent: () => import('./features/product-types/product-types-page').then(m => m.ProductTypesPage) },
   { path: '**', redirectTo: 'login', pathMatch: 'full' },
 ];

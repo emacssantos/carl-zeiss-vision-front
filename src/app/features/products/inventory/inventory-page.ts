@@ -1,5 +1,6 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 
 import { ApiService } from '../../../core/api/api.service';
 import { ProductListItemResponse, ProductTypeResponse } from '../../../core/models/product.models';
@@ -44,6 +45,7 @@ interface StockAdjustment {
 })
 export class InventoryPage {
   private readonly api = inject(ApiService);
+  private readonly router = inject(Router);
 
   protected readonly products = computed(() => this.api.productsData()?.products ?? []);
   protected readonly productTypesLookup = computed(() => this.api.productsData()?.productTypesLookup ?? {});
@@ -67,7 +69,6 @@ export class InventoryPage {
 
   protected readonly productTypeOptions = signal<{ value: string; label: string }[]>([]);
   protected readonly showProductDialog = signal(false);
-  protected readonly editingProduct = signal<ProductListItemResponse | null>(null);
   protected readonly pendingDeleteId = signal<number | null>(null);
   protected readonly pendingDeleteName = signal('');
   protected readonly showStockDialog = signal(false);
@@ -102,24 +103,8 @@ export class InventoryPage {
     });
 
     effect(() => {
-      const fetched = this.api.productData();
-      if (fetched) {
-        this.form = {
-          name: fetched.name ?? '',
-          description: fetched.description ?? '',
-          price: String(fetched.price ?? ''),
-          typeId: String(fetched.productTypeId ?? ''),
-          stock: String(fetched.stockQuantity ?? 0),
-        };
-        this.editingProduct.set(fetched);
-        this.showProductDialog.set(true);
-      }
-    });
-
-    effect(() => {
       if (this.api.mutationSuccess()) {
         this.showProductDialog.set(false);
-        this.editingProduct.set(null);
         this.showStockDialog.set(false);
         this.stockAdjustment.set(null);
         this.pendingDeleteId.set(null);
@@ -171,19 +156,16 @@ export class InventoryPage {
 
   protected openAddDialog(): void {
     this.form = { ...emptyForm };
-    this.editingProduct.set(null);
     this.validationError.set('');
     this.showProductDialog.set(true);
   }
 
   protected openEditDialog(product: ProductListItemResponse): void {
-    this.validationError.set('');
-    this.api.getProductById(product.id, { includeProductType: true, includeProductInventory: true });
+    void this.router.navigate(['/products', product.id, 'edit']);
   }
 
   protected closeProductDialog(): void {
     this.showProductDialog.set(false);
-    this.editingProduct.set(null);
     this.validationError.set('');
   }
 
@@ -205,28 +187,13 @@ export class InventoryPage {
       return;
     }
 
-    if (this.editingProduct() !== null) {
-      const editing = this.editingProduct()!;
-      this.api.updateProduct(editing.id, {
-        name,
-        description: this.form.description.trim() || null,
-        price,
-        productTypeId: typeId,
-      });
-    } else {
-      const stock = Number(this.form.stock);
-      if (!Number.isInteger(stock) || stock < 0) {
-        this.validationError.set('Initial stock must be a whole number of zero or more.');
-        return;
-      }
-      this.api.createProduct({
-        name,
-        description: this.form.description.trim() || null,
-        price,
-        productTypeId: typeId,
-        initialStock: stock,
-      });
-    }
+    this.api.createProduct({
+      name,
+      description: this.form.description.trim() || null,
+      price,
+      productTypeId: typeId,
+      initialStock: Number(this.form.stock),
+    });
   }
 
   protected confirmDelete(product: ProductListItemResponse): void {

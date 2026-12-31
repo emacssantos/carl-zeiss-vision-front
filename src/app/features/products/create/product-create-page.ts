@@ -28,6 +28,7 @@ export class ProductCreatePage {
   protected initialStock = '0';
 
   protected readonly validationError = signal('');
+  protected readonly submitted = signal(false);
   protected readonly productTypeOptions = computed(() => {
     const types = this.api.productTypesData();
     return (types ?? []).map(type => ({ value: String(type.id), label: type.name }));
@@ -48,7 +49,7 @@ export class ProductCreatePage {
     this.api.getProductTypes();
 
     effect(() => {
-      if (this.api.mutationSuccess()) {
+      if (this.submitted() && this.api.mutationSuccess()) {
         void this.router.navigate(['/inventory']);
       }
     });
@@ -78,6 +79,7 @@ export class ProductCreatePage {
     }
 
     this.validationError.set('');
+    this.submitted.set(true);
     this.api.createProduct({
       name,
       description: this.description.trim() || null,
